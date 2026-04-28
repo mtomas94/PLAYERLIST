@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Handball Tactical Pro v22 - Firebase Realtime</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    
+    <script src="https://www.gstatic.com/firebasejs/9.17.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.17.1/firebase-database-compat.js"></script>
+
+    <style>
+        :root { 
+            --primary: #2563eb; --bg: #f1f5f9; --card: #ffffff;
+            --border: #e2e8f0; --text: #1e293b; --muted: #64748b;
+            --white: #ffffff; --orange: #fb923c; --red: #ef4444; --green: #10b981;
+            --dark-blue: #0f172a;
+        }
+
+        body { font-family: 'Inter', sans-serif; background: var(--bg); margin: 0; color: var(--text); overflow-x: hidden; }
+        .tabs { display: flex; background: var(--white); border-bottom: 2px solid var(--border); position: sticky; top: 0; z-index: 1000; }
+        .tab-btn { flex: 1; padding: 18px; border: none; cursor: pointer; font-weight: 700; color: var(--muted); background: none; text-transform: uppercase; }
+        .tab-btn.active { color: var(--primary); border-bottom: 4px solid var(--primary); background: #eff6ff; }
+        .container { max-width: 1400px; margin: 20px auto; padding: 0 20px; }
+        
+        .folder-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(350px, 1fr)); gap: 20px; }
+        .team-item { display: flex; justify-content: space-between; padding: 10px; border-bottom: 1px solid #eee; align-items: center; }
+        .btn-mini { padding: 5px 8px; font-size: 10px; border-radius: 4px; border: none; cursor: pointer; font-weight: bold; color: white; }
+
+        .form-container { background: white; padding: 25px; border-radius: 12px; border: 1px solid var(--border); margin-bottom: 25px; }
+        .form-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; align-items: end; }
+        .input-group { display: flex; flex-direction: column; gap: 5px; }
+        .input-group label { font-size: 10px; font-weight: 800; color: var(--muted); text-transform: uppercase; }
+        .input-group input, .input-group select { padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px; width: 100%; box-sizing: border-box; }
+        .btn-action { padding: 12px; border: none; border-radius: 6px; font-weight: bold; cursor: pointer; color: white; transition: 0.2s; }
+        .btn-action:hover { opacity: 0.9; }
+        .btn-save { background: var(--primary); grid-column: span 3; }
+        .btn-pdf { background: var(--dark-blue); grid-column: span 3; }
+        
+        .roster-table { width: 100%; border-collapse: collapse; background: white; border-radius: 8px; overflow: hidden; font-size: 13px; margin-top: 20px; }
+        .roster-table th { background: #f8fafc; padding: 12px; text-align: left; color: var(--muted); border-bottom: 2px solid #e2e8f0; }
+        .roster-table td { padding: 10px; border-bottom: 1px solid #f1f5f9; }
+        .row-white { background-color: #ffffff; }
+        .row-orange { background-color: #ffedd5; }
+        .row-red { background-color: #fee2e2; }
+
+        .big-header { display: flex; align-items: flex-end; gap: 25px; margin-bottom: 10px; padding: 20px; background: white; border-radius: 15px; border: 1px solid var(--border); position: relative; box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1); width: 100%; box-sizing: border-box; }
+        
+        .header-center-info { display: flex; flex-direction: row; align-items: flex-end; flex-grow: 1; gap: 20px; }
+        
+        .team-name-control { display: flex; align-items: center; gap: 10px; width: 450px; margin-top: 40px; }
+        #team-name-input { padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-weight: 900; width: 100%; font-size: 32px; text-transform: uppercase; color: var(--dark-blue); }
+        #font-size-input { width: 70px; padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-weight: bold; }
+        
+        .match-info-new { display: flex; flex-direction: column; gap: 10px; margin-left: auto; margin-right: 50px; margin-bottom: 5px; }
+        
+        .info-pill { display: flex; align-items: center; background: #f1f5f9; padding: 5px 12px; border-radius: 20px; border: 1px solid #e2e8f0; }
+        .info-pill label { font-size: 9px; font-weight: 800; color: var(--primary); margin-right: 8px; text-transform: uppercase; white-space: nowrap; }
+        .pill-code { min-width: 180px !important; } 
+        .info-pill input { border: none; background: transparent; font-size: 13px; font-weight: 700; outline: none; width: 100%; color: var(--text); }
+
+        #escudo-big { width: 100px; height: 100px; border: 2px dashed #cbd5e1; display: flex; align-items: center; justify-content: center; border-radius: 12px; cursor: pointer; overflow: hidden; background: #f8fafc; flex-shrink: 0; }
+        #escudo-big img { max-width: 100%; max-height: 100%; object-fit: contain; }
+        #letter-box { position: absolute; top: 20px; right: 20px; width: 35px; height: 35px; border: 2px solid var(--dark-blue); display: flex; align-items: center; justify-content: center; border-radius: 4px; }
+        #letter-box input { width: 100%; text-align: center; font-weight: 900; font-size: 20px; border: none; outline: none; text-transform: uppercase; }
+
+        .canvas-container { display: flex; justify-content: flex-start; margin: 0 auto; width: 1156px; height: 700px; border: 3px solid var(--dark-blue); background: white; position: relative; overflow: hidden; }
+        #tactical-canvas { position: relative; width: 1000px; height: 700px; z-index: 10; background: white; flex-shrink: 0; }
+        #def-zone { width: 156px; height: 700px; background: #f0f7ff; border-left: 2px dashed var(--primary); position: relative; display: flex; align-items: center; justify-content: center; z-index: 5; flex-shrink: 0; }
+        .def-title { position: absolute; transform: rotate(90deg); color: #bfdbfe; font-size: 60px; font-weight: 900; white-space: nowrap; pointer-events: none; }
+
+        .area-6m { position: absolute; top: -330px; left: 50%; transform: translateX(-50%); width: 660px; height: 660px; border: 4px solid var(--dark-blue); border-radius: 50%; background: none; pointer-events: none; }
+        .area-9m { position: absolute; top: -440px; left: 50%; transform: translateX(-50%); width: 880px; height: 880px; border: 4px dashed var(--dark-blue); border-radius: 50%; background: none; pointer-events: none; }
+
+        .player-tile { position: absolute; width: 105px; height: 105px; background: white; cursor: move; z-index: 100; display: flex; flex-direction: column; box-shadow: 0 4px 10px rgba(0,0,0,0.3); border-radius: 4px; overflow: hidden; box-sizing: border-box; }
+        .player-tile.selected { border: 3px solid var(--orange) !important; outline: 2px solid var(--orange); }
+        .tile-header-name { font-size: 8px; font-weight: 900; text-align: center; background: rgba(240, 240, 240, 0.9); color: #000; padding: 2px 2px; text-transform: uppercase; white-space: nowrap; overflow: hidden; border-bottom: 1px solid #ddd; }
+        .player-tile img { width: 100%; height: 80px; object-fit: cover; pointer-events: none; }
+        .tile-num { position: absolute; top: 68px; right: 2px; background: white; font-weight: 900; border: 1px solid #000; padding: 0 4px; font-size: 15px; z-index: 101; }
+        .tile-footer-info { height: 12px; display: flex; align-items: center; justify-content: center; font-size: 6.5px; font-weight: 800; background: rgba(220, 220, 220, 0.9); color: #000; border-top: 1px solid #ccc; gap: 3px; padding: 0px 2px; }
+
+        .alignment-guide { position: absolute; background-color: var(--orange); z-index: 99; pointer-events: none; display: none; }
+        .guide-x { width: 1px; height: 100%; top: 0; }
+        .guide-y { height: 1px; width: 100%; left: 0; }
+
+        .hidden { display: none !important; }
+        .btn-red { background: var(--red); } .btn-blue { background: var(--primary); } .btn-green { background: var(--green); } .btn-orange { background: var(--orange); } .btn-dark { background: var(--dark-blue); }
+
+        @media print {
+            @page { size: A4 landscape; margin: 0; }
+            body { background: white; -webkit-print-color-adjust: exact; print-color-adjust: exact; margin: 0; }
+            .tabs, .form-container, .roster-table, .btn-action, .input-group, .btn-mini, #escudo-label, #escudo-input, #font-size-input { display: none !important; }
+            .team-name-control { width: auto !important; margin-top: 20px !important; }
+            #team-name-input { border: none !important; padding: 0 !important; width: auto !important; }
+            .container { width: 297mm; height: 210mm; margin: 0; padding: 5mm; box-sizing: border-box; }
+            #full-capture-area { padding: 0 !important; width: 100% !important; background: white !important; }
+            .big-header { box-shadow: none !important; border: 1px solid #eee !important; margin-bottom: 2mm !important; }
+            
+            .canvas-container { 
+                width: 280mm !important; 
+                height: 155mm !important; 
+                display: flex !important; 
+                border: 2px solid black !important;
+                position: relative !important;
+                overflow: visible !important;
+            }
+            #tactical-canvas { width: 86% !important; height: 100% !important; flex-shrink: 0; position: relative !important; overflow: visible !important; }
+            #def-zone { width: 14% !important; height: 100% !important; flex-shrink: 0; background: #f0f7ff !important; border-left: 2px dashed #2563eb !important; display: flex !important; }
+            .player-tile { transform: scale(0.9); box-shadow: none !important; border: 1px solid black !important; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="tabs">
+    <button class="tab-btn active" onclick="showTab('tab-explorer')">1. Teams</button>
+    <button class="tab-btn" onclick="showTab('tab-roster')">2. Visual Roster</button>
+    <button class="tab-btn" onclick="showTab('tab-board'); initBoard();">3. Board</button>
+</div>
+
+<div class="container">
+    <div id="tab-explorer" class="tab-content">
+        <div class="form-container">
+            <div style="display:flex; gap:10px; margin-bottom:20px">
+                <input type="text" id="f-name" placeholder="Folder / Company Name..." style="flex:1; padding:12px; border-radius:6px; border:1px solid #ccc">
+                <button class="btn-action btn-blue" onclick="addFolder()" style="width:150px">+ Folder</button>
+            </div>
+            <div id="folder-display" class="folder-grid"></div>
+        </div>
+    </div>
+
+    <div id="tab-roster" class="tab-content hidden">
+        <div class="form-container">
+            <h1 id="roster-title">Selected Team</h1>
+            <input type="hidden" id="edit-id">
+            <div class="form-grid">
+                <div class="input-group"><label>Number</label><input type="number" id="p-num"></div>
+                <div class="input-group"><label>Last Name</label><input type="text" id="p-surname"></div>
+                <div class="input-group"><label>First Name</label><input type="text" id="p-name"></div>
+                <div class="input-group"><label>Birth Date</label><input type="date" id="p-birth"></div>
+                <div class="input-group"><label>Height (cm)</label><input type="number" id="p-height"></div>
+                <div class="input-group"><label>Nationality</label><input type="text" id="p-nat"></div>
+                <div class="input-group"><label>Position</label>
+                    <select id="p-pos"><option>GK</option><option>LW</option><option>LB</option><option>CB</option><option>RB</option><option>RW</option><option>PV</option></select>
+                </div>
+                <div class="input-group"><label>Status</label>
+                    <select id="p-status">
+                        <option value="Normal">Normal</option><option value="Young">Young</option><option value="Injured">Injured</option><option value="Sign">Signing</option>
+                    </select>
+                </div>
+                <div class="input-group" style="grid-column: span 2;"><label>Previous Club</label><input type="text" id="p-club"></div>
+                <div class="input-group"><label>Photo URL</label><input type="text" id="p-url"></div>
+                <div class="input-group"><label>Upload File</label><input type="file" id="p-file" accept="image/*"></div>
+                
+                <button class="btn-action btn-save" onclick="savePlayer()">SAVE PLAYER</button>
+                <button class="btn-action btn-dark" onclick="downloadRosterPDF()">DOWNLOAD ROSTER PDF</button>
+            </div>
+        </div>
+        <table class="roster-table" id="table-to-pdf">
+            <thead><tr><th>PHOTO</th><th>#</th><th>BIRTH</th><th>PLAYER</th><th>POS</th><th>HEIGHT</th><th>NAT.</th><th>HIGHLIGHT</th><th>ACTIONS</th></tr></thead>
+            <tbody id="roster-body"></tbody>
+        </table>
+    </div>
+
+    <div id="tab-board" class="tab-content hidden">
+        <div id="full-capture-area" style="background: white; padding: 15px; border-radius: 0; box-sizing: border-box;">
+            <div class="big-header" id="board-header">
+                <div id="escudo-big" onclick="document.getElementById('escudo-input').click()">
+                    <span id="escudo-label">LOGO</span>
+                    <img id="escudo-img" class="hidden">
+                    <input type="file" id="escudo-input" class="hidden" onchange="loadEscudo(this)">
+                </div>
+                
+                <div class="header-center-info">
+                    <div class="team-name-control">
+                        <input type="text" id="team-name-input" placeholder="TEAM NAME..." oninput="saveBoardChanges()">
+                        <input type="number" id="font-size-input" value="32" min="10" max="100" oninput="changeFontSize(this.value)">
+                    </div>
+                    <div class="match-info-new">
+                        <div class="info-pill"><label>Season</label><input type="text" id="b-season" placeholder="2024" oninput="saveBoardChanges()"></div>
+                        <div class="info-pill pill-code"><label>Code</label><input type="text" id="b-code" placeholder="ENTER CODE HERE" oninput="saveBoardChanges()"></div>
+                    </div>
+                </div>
+
+                <div style="display:flex; gap:8px; margin-bottom: 5px;">
+                    <button class="btn-action btn-green" onclick="saveBoardChanges()" title="Save">💾</button>
+                    <button class="btn-action btn-dark" onclick="downloadBoardPDF()">📄 PDF BOARD</button>
+                </div>
+                
+                <div id="letter-box"><input type="text" id="b-letter" maxlength="1" placeholder="X" oninput="saveBoardChanges()"></div>
+            </div>
+
+            <div class="canvas-container" id="capture-area">
+                <div id="tactical-canvas" onclick="deselectAll(event)">
+                    <div class="area-6m"></div>
+                    <div class="area-9m"></div>
+                    <div id="guide-x" class="alignment-guide guide-x"></div>
+                    <div id="guide-y" class="alignment-guide guide-y"></div>
+                    <div id="layer-players"></div>
+                </div>
+                <div id="def-zone">
+                    <div class="def-title">DEFENSA</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const firebaseConfig = {
+        apiKey: "AIzaSyDDidqj-Yihned1FS5d240dEwj-GjqNntQ",
+        authDomain: "player-list-2-0.firebaseapp.com",
+        databaseURL: "https://player-list-2-0-default-rtdb.europe-west1.firebasedatabase.app",
+        projectId: "player-list-2-0",
+        storageBucket: "player-list-2-0.firebasestorage.app",
+        messagingSenderId: "636486224100",
+        appId: "1:636486224100:web:5d1b202df8c7b2d35404f1",
+        measurementId: "G-DPYE3B1H1Z"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const database = firebase.database();
+    const dbRef = database.ref('handball_v22_db');
+
+    let db = { folders: {} };
+    let cF = null, cT = null;
+    let selectedPlayerId = null;
+    let clipboard = null;
+
+    dbRef.on('value', (snapshot) => {
+        const data = snapshot.val();
+        if (data) {
+            db = data;
+            renderFolders();
+            if (cF && cT) {
+                renderRoster();
+                if (!document.getElementById('tab-board').classList.contains('hidden')) {
+                    renderPlayersOnly();
+                }
+            }
+        }
+    });
+
+    function save() {
+        dbRef.set(db);
+    }
+    
+    function showTab(id) {
+        document.querySelectorAll('.tab-content').forEach(c => c.classList.add('hidden'));
+        document.getElementById(id).classList.remove('hidden');
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        const btn = Array.from(document.querySelectorAll('.tab-btn')).find(b => b.textContent.includes(id.split('-')[1].toUpperCase()));
+        if(btn) btn.classList.add('active');
+    }
+
+    function changeFontSize(val) {
+        document.getElementById('team-name-input').style.fontSize = val + 'px';
+        saveBoardChanges();
+    }
+
+    function addFolder() { 
+        const n = document.getElementById('f-name').value; 
+        if(n){ 
+            if(!db.folders) db.folders = {};
+            db.folders['f'+Date.now()]={name:n, teams:{}}; 
+            save(); 
+            document.getElementById('f-name').value=''; 
+        } 
+    }
+
+    function renderFolders() {
+        const cont = document.getElementById('folder-display'); 
+        cont.innerHTML = '';
+        if(!db.folders) return;
+        Object.entries(db.folders).forEach(([fid, f]) => {
+            let tHtml = "";
+            if(f.teams) {
+                tHtml = Object.entries(f.teams).map(([tid, t]) => `
+                    <div class="team-item">
+                        <span>🏐 ${t.name}</span>
+                        <div style="display:flex; gap:3px">
+                            <button class="btn-mini btn-blue" onclick="openTeam('${fid}','${tid}')">Open</button>
+                            <button class="btn-mini btn-orange" onclick="editTeam('${fid}','${tid}')">✎</button>
+                            <button class="btn-mini btn-green" onclick="duplicateTeam('${fid}','${tid}')">Copy</button>
+                            <button class="btn-mini btn-red" onclick="deleteTeam('${fid}','${tid}')">🗑</button>
+                        </div>
+                    </div>`).join('');
+            }
+            cont.innerHTML += `<div class="form-container" style="padding:15px">
+                <div style="display:flex; justify-content:space-between; margin-bottom:10px">
+                    <b>📂 ${f.name}</b>
+                    <div style="display:flex; gap:3px">
+                        <button class="btn-mini btn-orange" onclick="editFolder('${fid}')">✎</button>
+                        <button class="btn-mini btn-blue" onclick="addTeam('${fid}')">+ T</button>
+                        <button class="btn-mini btn-red" onclick="deleteFolder('${fid}')">🗑</button>
+                    </div>
+                </div>${tHtml}</div>`;
+        });
+    }
+
+    function addTeam(fid) { 
+        const n = prompt("Team Name:"); 
+        if(n){ 
+            if(!db.folders[fid].teams) db.folders[fid].teams={}; 
+            db.folders[fid].teams['t'+Date.now()]={name:n, players:{}, board:{}}; 
+            save(); 
+        } 
+    }
+
+    function openTeam(fid, tid) { 
+        cF=fid; cT=tid; 
+        document.getElementById('roster-title').innerText = "Team: " + db.folders[fid].teams[tid].name;
+        showTab('tab-roster'); 
+        renderRoster(); 
+    }
+
+    async function savePlayer() {
+        if(!cT) return;
+        const id = document.getElementById('edit-id').value || 'p'+Date.now();
+        const file = document.getElementById('p-file').files[0];
+        let img = document.getElementById('p-url').value || db.folders[cF].teams[cT].players?.[id]?.img || 'https://via.placeholder.com/100';
+        
+        if(file) img = await new Promise(r => { const reader = new FileReader(); reader.onload=e=>r(e.target.result); reader.readAsDataURL(file); });
+        
+        if(!db.folders[cF].teams[cT].players) db.folders[cF].teams[cT].players = {};
+        
+        db.folders[cF].teams[cT].players[id] = {
+            num: document.getElementById('p-num').value, surname: document.getElementById('p-surname').value, 
+            name: document.getElementById('p-name').value, birth: document.getElementById('p-birth').value, 
+            height: document.getElementById('p-height').value, nat: document.getElementById('p-nat').value || '-',
+            pos: document.getElementById('p-pos').value, status: document.getElementById('p-status').value, 
+            img: img, x: db.folders[cF].teams[cT].players[id]?.x || 50, y: db.folders[cF].teams[cT].players[id]?.y || 50,
+            rowColor: db.folders[cF].teams[cT].players[id]?.rowColor || 'white'
+        };
+        document.getElementById('edit-id').value = '';
+        document.getElementById('p-file').value = '';
+        save();
+    }
+
+    function renderRoster() {
+        const body = document.getElementById('roster-body'); body.innerHTML = '';
+        if(!cF || !cT || !db.folders[cF].teams[cT].players) return;
+        Object.entries(db.folders[cF].teams[cT].players).forEach(([id, p]) => {
+            const colorClass = 'row-' + (p.rowColor || 'white');
+            body.innerHTML += `<tr class="${colorClass}">
+                <td><img src="${p.img}" style="width:35px;height:35px;border-radius:50%;object-fit:cover"></td>
+                <td>${p.num}</td><td>${p.birth}</td><td>${p.surname}, ${p.name}</td>
+                <td>${p.pos}</td><td>${p.height}cm</td><td>${p.nat}</td>
+                <td><button class="btn-mini btn-blue" onclick="toggleRowColor('${id}')">Highlight</button></td>
+                <td>
+                    <button class="btn-mini btn-orange" onclick="editPlayer('${id}')">✎</button>
+                    <button class="btn-mini btn-red" onclick="deletePlayerSync('${id}')">🗑</button>
+                </td>
+            </tr>`;
+        });
+    }
+
+    function initBoard() {
+        if(!cT) return;
+        const team = db.folders[cF].teams[cT];
+        
+        const nameInput = document.getElementById('team-name-input');
+        const sizeInput = document.getElementById('font-size-input');
+        const codeInput = document.getElementById('b-code');
+        const seasonInput = document.getElementById('b-season');
+        const letterInput = document.getElementById('b-letter');
+
+        if (document.activeElement !== nameInput) nameInput.value = team.board?.name || team.name;
+        
+        const savedSize = team.board?.fontSize || 32;
+        if (document.activeElement !== sizeInput) sizeInput.value = savedSize;
+        nameInput.style.fontSize = savedSize + 'px';
+
+        if (document.activeElement !== codeInput) codeInput.value = team.board?.code || "";
+        if (document.activeElement !== seasonInput) seasonInput.value = team.board?.season || "";
+        if (document.activeElement !== letterInput) letterInput.value = team.board?.letter || "";
+
+        if(team.board?.logo) { 
+            document.getElementById('escudo-img').src = team.board.logo; 
+            document.getElementById('escudo-img').classList.remove('hidden'); 
+            document.getElementById('escudo-label').classList.add('hidden'); 
+        }
+
+        renderPlayersOnly();
+    }
+
+    // --- FUNCIÓN ACTUALIZADA CON SOPORTE TÁCTIL ---
+    function renderPlayersOnly() {
+        const layer = document.getElementById('layer-players'); layer.innerHTML = '';
+        if(!cT) return;
+        const team = db.folders[cF].teams[cT];
+        if(!team.players) return;
+
+        const gx = document.getElementById('guide-x');
+        const gy = document.getElementById('guide-y');
+
+        Object.entries(team.players).forEach(([id, p]) => {
+            const tile = document.createElement('div'); 
+            tile.className = 'player-tile';
+            if (id === selectedPlayerId) tile.classList.add('selected');
+            
+            const color = p.status==='Young'?'#2563eb':(p.status==='Injured'?'#ef4444':(p.status==='Sign'?'#10b981':'#000'));
+            tile.style.border = `1.5px solid ${color}`; 
+            tile.style.left = (p.x) + 'px'; 
+            tile.style.top = (p.y) + 'px';
+            
+            const age = p.birth ? new Date().getFullYear() - new Date(p.birth).getFullYear() : '-';
+            tile.innerHTML = `<div class="tile-header-name">${p.name} ${p.surname}</div><img src="${p.img}"><div class="tile-num">${p.num}</div><div class="tile-footer-info">${age}y|${p.nat}|${p.height}c</div>`;
+            
+            const startMove = (e) => {
+                e.stopPropagation();
+                const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+                const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+
+                selectedPlayerId = id;
+                document.querySelectorAll('.player-tile').forEach(t => t.classList.remove('selected'));
+                tile.classList.add('selected');
+
+                let sx = clientX - tile.getBoundingClientRect().left; 
+                let sy = clientY - tile.getBoundingClientRect().top;
+                
+                const moveAt = (ev) => {
+                    const moveX = ev.touches ? ev.touches[0].clientX : ev.clientX;
+                    const moveY = ev.touches ? ev.touches[0].clientY : ev.clientY;
+                    
+                    const rect = document.getElementById('tactical-canvas').getBoundingClientRect();
+                    let newX = moveX - rect.left - sx;
+                    let newY = moveY - rect.top - sy;
+                    
+                    let showX = false, showY = false;
+                    const threshold = 5; 
+
+                    Object.entries(team.players).forEach(([otherId, otherP]) => {
+                        if(id === otherId) return;
+                        if(Math.abs(newX - otherP.x) < threshold) { newX = otherP.x; showX = true; gx.style.left = newX + 'px'; }
+                        if(Math.abs(newY - otherP.y) < threshold) { newY = otherP.y; showY = true; gy.style.top = newY + 'px'; }
+                    });
+
+                    gx.style.display = showX ? 'block' : 'none';
+                    gy.style.display = showY ? 'block' : 'none';
+
+                    tile.style.left = newX + 'px';
+                    tile.style.top = newY + 'px';
+                    p.x = newX; p.y = newY;
+                    
+                    if(ev.touches) ev.preventDefault();
+                };
+
+                const stopMove = () => {
+                    document.removeEventListener('mousemove', moveAt);
+                    document.removeEventListener('mouseup', stopMove);
+                    document.removeEventListener('touchmove', moveAt);
+                    document.removeEventListener('touchend', stopMove);
+                    gx.style.display = 'none';
+                    gy.style.display = 'none';
+                    saveBoardChanges(); 
+                };
+
+                document.addEventListener('mousemove', moveAt);
+                document.addEventListener('mouseup', stopMove);
+                document.addEventListener('touchmove', moveAt, { passive: false });
+                document.addEventListener('touchend', stopMove);
+            };
+
+            tile.onmousedown = startMove;
+            tile.addEventListener('touchstart', startMove, { passive: false });
+            
+            layer.appendChild(tile);
+        });
+    }
+    // --- FIN DE LA FUNCIÓN ACTUALIZADA ---
+
+    function loadEscudo(i) { 
+        if(i.files[0]) { 
+            const r=new FileReader(); 
+            r.onload=e=>{ document.getElementById('escudo-img').src=e.target.result; document.getElementById('escudo-img').classList.remove('hidden'); document.getElementById('escudo-label').classList.add('hidden'); saveBoardChanges(); }; 
+            r.readAsDataURL(i.files[0]); 
+        } 
+    }
+
+    function saveBoardChanges() { 
+        if(!cT) return;
+        db.folders[cF].teams[cT].board = { 
+            name: document.getElementById('team-name-input').value,
+            fontSize: document.getElementById('font-size-input').value,
+            code: document.getElementById('b-code').value, 
+            season: document.getElementById('b-season').value, 
+            letter: document.getElementById('b-letter').value, 
+            logo: document.getElementById('escudo-img').src 
+        };
+        save(); 
+    }
+
+    async function downloadBoardPDF() {
+        const { jsPDF } = window.jspdf;
+        const captureArea = document.getElementById('full-capture-area');
+        const actionBtns = document.querySelector('.big-header div[style*="margin-bottom: 5px"]');
+        const fontSizeInput = document.getElementById('font-size-input');
+        
+        actionBtns.style.display = 'none';
+        fontSizeInput.style.display = 'none';
+
+        const canvas = await html2canvas(captureArea, { scale: 2, useCORS: true });
+        
+        actionBtns.style.display = 'flex';
+        fontSizeInput.style.display = 'block';
+
+        const imgData = canvas.toDataURL('image/png');
+        const pdf = new jsPDF('l', 'mm', 'a4');
+        const pdfWidth = pdf.internal.pageSize.getWidth();
+        const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
+        pdf.addImage(imgData, 'PNG', 5, 5, pdfWidth - 10, pdfHeight - 10); 
+        pdf.save(`Board_${document.getElementById('team-name-input').value}.pdf`);
+    }
+
+    async function downloadRosterPDF() {
+        const { jsPDF } = window.jspdf;
+        const canvas = await html2canvas(document.getElementById('table-to-pdf'), { scale: 2 });
+        const pdf = new jsPDF('p', 'mm', 'a4');
+        pdf.addImage(canvas.toDataURL('image/png'), 'PNG', 10, 10, 190, 0);
+        pdf.save('Roster.pdf');
+    }
+
+    function deselectAll(e) {
+        if (e.target.id === 'tactical-canvas' || e.target.classList.contains('area-6m')) {
+            selectedPlayerId = null;
+            document.querySelectorAll('.player-tile').forEach(t => t.classList.remove('selected'));
+        }
+    }
+
+    document.addEventListener('keydown', (e) => {
+        if (document.activeElement.tagName === 'INPUT') return;
+        if ((e.key === 'c' || e.key === 'C') && selectedPlayerId) {
+            clipboard = JSON.parse(JSON.stringify(db.folders[cF].teams[cT].players[selectedPlayerId]));
+        }
+        if ((e.key === 'v' || e.key === 'V') && clipboard) {
+            const newId = 'p' + Date.now();
+            db.folders[cF].teams[cT].players[newId] = { ...clipboard, x: clipboard.x + 20, y: clipboard.y + 20 };
+            save();
+        }
+        if ((e.key === 'Delete' || e.key === 'Backspace') && selectedPlayerId) {
+            deletePlayerSync(selectedPlayerId);
+            selectedPlayerId = null;
+        }
+    });
+
+    function editFolder(fid) {
+        const newName = prompt("New Folder Name:", db.folders[fid].name);
+        if(newName) { db.folders[fid].name = newName; save(); }
+    }
+    function deleteFolder(fid) {
+        if(confirm("Delete folder?")) { delete db.folders[fid]; save(); }
+    }
+    function editTeam(fid, tid) {
+        const newName = prompt("New Team Name:", db.folders[fid].teams[tid].name);
+        if(newName) { db.folders[fid].teams[tid].name = newName; save(); }
+    }
+    function deleteTeam(fid, tid) {
+        if(confirm("Delete team?")) { delete db.folders[fid].teams[tid]; save(); }
+    }
+    function duplicateTeam(fid, tid) {
+        const original = db.folders[fid].teams[tid];
+        const newId = 't' + Date.now();
+        db.folders[fid].teams[newId] = JSON.parse(JSON.stringify(original));
+        db.folders[fid].teams[newId].name += " (Copy)";
+        save();
+    }
+    function editPlayer(pid) {
+        const p = db.folders[cF].teams[cT].players[pid];
+        document.getElementById('edit-id').value = pid;
+        document.getElementById('p-num').value = p.num;
+        document.getElementById('p-surname').value = p.surname;
+        document.getElementById('p-name').value = p.name;
+        document.getElementById('p-birth').value = p.birth;
+        document.getElementById('p-height').value = p.height;
+        document.getElementById('p-nat').value = p.nat;
+        document.getElementById('p-pos').value = p.pos;
+        document.getElementById('p-status').value = p.status;
+        document.getElementById('p-url').value = p.img;
+        showTab('tab-roster');
+    }
+    function deletePlayerSync(pid) {
+        if(confirm("Delete player?")) { delete db.folders[cF].teams[cT].players[pid]; save(); }
+    }
+    function toggleRowColor(pid) {
+        const colors = ['white', 'orange', 'red'];
+        let cur = db.folders[cF].teams[cT].players[pid].rowColor || 'white';
+        db.folders[cF].teams[cT].players[pid].rowColor = colors[(colors.indexOf(cur) + 1) % 3];
+        save();
+    }
+</script>
+</body>
+</html>
